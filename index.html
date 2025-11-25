@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>웹 악기 코드 시뮬레이터</title>
+    <style>
+        :root {
+            --wood-color: #5D4037;
+            --fret-color: #C0C0C0;
+            --string-color: #E0E0E0;
+            --highlight: #4FC3F7;
+            --piano-highlight: #FF4081;
+            --bg-color: #F5F7FA;
+            --card-bg: #FFFFFF;
+            --primary-btn: #3b82f6;
+        }
+
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 { margin-bottom: 10px; color: #2c3e50; font-weight: 800; }
+        p.subtitle { margin-top: 0; color: #7f8c8d; font-size: 0.95rem; margin-bottom: 30px; }
+
+        /* --- 시작 화면 (Intro) --- */
+        #introScreen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(245, 247, 250, 0.98);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .intro-card {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 600px;
+            width: 90%;
+        }
+
+        .instrument-select {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 30px;
+        }
+
+        .inst-btn {
+            width: 150px;
+            height: 150px;
+            border: 2px solid #eee;
+            border-radius: 15px;
+            background: white;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #555;
+        }
+
+        .inst-btn:hover {
+            border-color: var(--primary-btn);
+            background-color: #eff6ff;
+            transform: translateY(-5px);
+            box-shadow: 0 5px 15px rgba(59, 130, 246, 0.2);
+            color: var(--primary-btn);
+        }
+        
+        .inst-icon { font-size: 3rem; margin-bottom: 10px; }
+
+        /* --- 메인 컨테이너 --- */
+        .container {
+            background-color: var(--card-bg);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            width: 100%;
+            max-width: 600px; /* 피아노 때문에 약간 넓힘 */
+            text-align: center;
+            display: none; /* 시작 전엔 숨김 */
+        }
+
+        /* --- 기타 지판 스타일 --- */
+        .fretboard-wrapper {
+            position: relative;
+            width: 100%;
+            height: 320px;
+            overflow-y: hidden;
+            border-radius: 12px;
+            border: 4px solid #3e2723;
+            margin-bottom: 20px;
+            background-color: #3e2723;
+            display: none; /* 모드에 따라 토글 */
+        }
+
+        .fretboard {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #5D4037, #4E342E);
+            display: flex;
+            justify-content: space-around;
+            padding: 0 20px;
+            box-sizing: border-box;
+        }
+
+        .fret {
+            position: absolute; left: 0; width: 100%; height: 4px;
+            background: linear-gradient(to bottom, #cfd8dc, #90a4ae);
+            box-shadow: 0 2px 2px rgba(0,0,0,0.4);
+            z-index: 1; pointer-events: none;
+        }
+        .nut {
+            position: absolute; top: 0; left: 0; width: 100%; height: 12px;
+            background-color: #ecf0f1; z-index: 2; border-bottom: 2px solid #bdc3c7; pointer-events: none;
+        }
+        .capo-bar {
+            position: absolute; left: 0; width: 100%; height: 12px;
+            background: linear-gradient(90deg, #333, #555, #333);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5); z-index: 4;
+            display: none; border-radius: 4px; pointer-events: none;
+        }
+        .capo-bar::after {
+            content: 'CAPO'; position: absolute; right: 10px; top: -15px;
+            color: #fff; font-size: 10px; font-weight: bold; background: #333; padding: 2px 4px; border-radius: 3px;
+        }
+        .string-container {
+            position: relative; height: 100%; width: 40px;
+            display: flex; justify-content: center; cursor: pointer; z-index: 5;
+        }
+        .string-container:hover .string { box-shadow: 0 0 5px rgba(255,255,255,0.8); }
+        .string {
+            position: relative; height: 100%; background: linear-gradient(90deg, #b0bec5, #eceff1, #b0bec5);
+            z-index: 2; box-shadow: 2px 0 3px rgba(0,0,0,0.3); pointer-events: none; transition: transform 0.05s;
+        }
+        .dot {
+            position: absolute; width: 24px; height: 24px; background-color: var(--highlight);
+            border: 2px solid #fff; border-radius: 50%; transform: translate(-50%, -50%);
+            z-index: 10; box-shadow: 0 0 10px var(--highlight); display: flex;
+            align-items: center; justify-content: center; font-size: 12px; font-weight: bold;
+            color: #005082; opacity: 0; pointer-events: none;
+        }
+        .dot.active { opacity: 1; }
+        .string-marker {
+            position: absolute; top: -25px; width: 20px; text-align: center;
+            font-size: 14px; font-weight: bold; transform: translateX(-50%); color: #555; pointer-events: none;
+        }
+
+        /* --- 피아노 건반 스타일 --- */
+        .piano-wrapper {
+            position: relative;
+            width: 100%;
+            height: 200px;
+            margin-bottom: 20px;
+            background: #333;
+            padding: 10px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            box-sizing: border-box;
+            display: none; /* 모드에 따라 토글 */
+            overflow: hidden;
+        }
+        .piano-keys {
+            position: relative;
+            height: 100%;
+            display: flex;
+        }
+        .key {
+            position: relative;
+            border: 1px solid #ccc;
+            border-radius: 0 0 5px 5px;
+            cursor: pointer;
+            box-sizing: border-box;
+            transition: background-color 0.1s;
+        }
+        .key.white {
+            flex: 1;
+            background: white;
+            height: 100%;
+            z-index: 1;
+        }
+        .key.white:active, .key.white.active {
+            background: var(--piano-highlight);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.2);
+            border-color: #d81b60;
+        }
+        .key.black {
+            position: absolute;
+            width: 8%; /* 부모 너비 기준 */
+            height: 60%;
+            background: #222;
+            z-index: 2;
+            border-radius: 0 0 3px 3px;
+        }
+        .key.black:active, .key.black.active {
+            background: #C2185B;
+            border: 2px solid #fff;
+        }
+
+        /* 공통 UI */
+        .display-area {
+            background-color: #f1f3f5; padding: 15px; border-radius: 10px; margin-bottom: 20px;
+            cursor: pointer; transition: background-color 0.2s, transform 0.1s; border: 2px solid transparent;
+        }
+        .display-area:hover { background-color: #e3f2fd; border-color: #bbdefb; }
+        .display-area:active { transform: scale(0.98); }
+        #currentChordName { font-size: 2rem; font-weight: 800; color: #2980b9; margin: 0; height: 40px; line-height: 40px; user-select: none; }
+        .hint-text { font-size: 0.8rem; color: #888; margin-top: 5px; }
+        
+        /* 버튼 그리드 */
+        .chord-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(55px, 1fr)); gap: 8px; margin-bottom: 20px;}
+        .chord-btn {
+            background-color: #fff; border: 1px solid #d1d5db; border-radius: 8px; padding: 10px 0;
+            font-size: 1rem; font-weight: 600; color: #374151; cursor: pointer; transition: all 0.15s ease;
+        }
+        .chord-btn:hover { background-color: #f3f4f6; transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .chord-btn.active {
+            background-color: var(--primary-btn); color: white; border-color: #2563eb;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); transform: translateY(1px);
+        }
+
+        /* 컨트롤 패널 */
+        .controls { display: flex; flex-direction: column; gap: 15px; }
+        .input-group { text-align: left; }
+        label { font-size: 0.9rem; font-weight: 600; color: #555; margin-bottom: 5px; display: block; }
+        input[type="text"] {
+            width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px; font-size: 1rem; box-sizing: border-box;
+        }
+        input[type="text"]:focus { outline: none; border-color: #3498db; }
+        .slider-group { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        input[type="range"] { flex-grow: 1; }
+        
+        .capo-control {
+            display: flex; align-items: center; justify-content: center; gap: 15px;
+            background: #eef2f6; padding: 10px; border-radius: 8px; margin-top: 5px;
+        }
+        .capo-btn {
+            width: 30px; height: 30px; border-radius: 50%; border: none; background: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1); font-weight: bold; color: #333; cursor: pointer;
+        }
+        
+        .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        button.control-btn {
+            padding: 14px; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700;
+            cursor: pointer; transition: transform 0.1s;
+        }
+        button.control-btn:active { transform: scale(0.98); }
+        .btn-play { background-color: #2ecc71; color: white; }
+        .btn-stop { background-color: #e74c3c; color: white; }
+        
+        #backBtn {
+            margin-top: 20px; background: none; border: none; color: #999; text-decoration: underline; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 시작 화면 -->
+    <div id="introScreen">
+        <div class="intro-card">
+            <h1>🎵 어떤 악기를 연주할까요?</h1>
+            <p>원하는 악기 모드를 선택해주세요.</p>
+            
+            <div class="instrument-select">
+                <div class="inst-btn" onclick="selectInstrument('guitar')">
+                    <div class="inst-icon">🎸</div>
+                    <div>기타<br>(Guitar)</div>
+                </div>
+                <div class="inst-btn" onclick="selectInstrument('piano')">
+                    <div class="inst-icon">🎹</div>
+                    <div>피아노<br>(Piano)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h1>Code Simulator</h1>
+    <p class="subtitle" id="modeSubtitle">악기 모드</p>
+
+    <div class="container" id="mainContainer">
+        
+        <!-- 현재 코드 표시 -->
+        <div class="display-area" id="chordDisplayArea" title="클릭하여 소리 듣기">
+            <div id="currentChordName">Ready</div>
+            <div class="hint-text">클릭하여 코드 듣기</div>
+        </div>
+
+        <!-- 1. 기타 지판 영역 (기타 모드일 때만 보임) -->
+        <div class="fretboard-wrapper" id="guitarWrapper">
+            <div class="fretboard" id="fretboard">
+                <div class="nut"></div>
+                <div class="capo-bar" id="capoVisual"></div>
+                <!-- JS로 줄과 프렛 생성 -->
+            </div>
+        </div>
+
+        <!-- 2. 피아노 건반 영역 (피아노 모드일 때만 보임) -->
+        <div class="piano-wrapper" id="pianoWrapper">
+            <div class="piano-keys" id="pianoKeys">
+                <!-- JS로 건반 생성 -->
+            </div>
+        </div>
+
+        <!-- 기타 전용 컨트롤 (키 조절) -->
+        <div class="input-group" id="guitarControls" style="margin-bottom: 20px;">
+            <label>키 조절 (Capo)</label>
+            <div class="capo-control">
+                <button class="capo-btn" onclick="changeCapo(-1)">-</button>
+                <span id="capoDisplay">Key: 0</span>
+                <button class="capo-btn" onclick="changeCapo(1)">+</button>
+            </div>
+        </div>
+
+        <!-- 코드 선택 버튼 -->
+        <div class="chord-selection">
+            <label>코드 버튼</label>
+            <div id="chordGrid" class="chord-grid"></div>
+        </div>
+
+        <!-- 공통 조작 패널 -->
+        <div class="controls">
+            <div class="input-group">
+                <label>시퀀스 재생 (쉼표로 구분)</label>
+                <input type="text" id="chordInput" value="C, G, Am, Em, F, C, F, G">
+            </div>
+
+            <div class="input-group">
+                <div class="slider-group">
+                    <label>속도: <span id="bpmDisplay">80</span> BPM</label>
+                </div>
+                <input type="range" id="bpmSlider" min="40" max="160" value="80">
+            </div>
+
+            <div class="buttons">
+                <button class="control-btn btn-play" id="playBtn">▶ 재생</button>
+                <button class="control-btn btn-stop" id="stopBtn">■ 정지</button>
+            </div>
+        </div>
+
+        <button id="backBtn" onclick="location.reload()">처음으로 돌아가기</button>
+    </div>
+
+<script>
+    // --- 데이터 ---
+    
+    // 기타 코드 DB (프렛 번호)
+    const GUITAR_CHORDS = {
+        'C': [-1, 3, 2, 0, 1, 0], 'D': [-1, -1, 0, 2, 3, 2], 'E': [0, 2, 2, 1, 0, 0],
+        'F': [1, 3, 3, 2, 1, 1], 'G': [3, 2, 0, 0, 0, 3], 'A': [-1, 0, 2, 2, 2, 0],
+        'B': [-1, 2, 4, 4, 4, 2], 'Cm': [-1, 3, 5, 5, 4, 3], 'Dm': [-1, -1, 0, 2, 3, 1],
+        'Em': [0, 2, 2, 0, 0, 0], 'Fm': [1, 3, 3, 1, 1, 1], 'Gm': [3, 5, 5, 3, 3, 3],
+        'Am': [-1, 0, 2, 2, 1, 0], 'Bm': [-1, 2, 4, 4, 3, 2], 'C7': [-1, 3, 2, 3, 1, 0],
+        'D7': [-1, -1, 0, 2, 1, 2], 'E7': [0, 2, 0, 1, 0, 0], 'G7': [3, 2, 0, 0, 0, 1],
+        'A7': [-1, 0, 2, 0, 2, 0], 'B7': [-1, 2, 1, 2, 0, 2], 'Cmaj7': [-1, 3, 2, 0, 0, 0],
+        'Fmaj7': [-1, -1, 3, 2, 1, 0]
+    };
+
+    // 피아노 코드 공식 (반음 간격)
+    // Root Note 기준: Major=[0,4,7], Minor=[0,3,7], 7=[0,4,7,10], m7=[0,3,7,10], maj7=[0,4,7,11]
+    const PIANO_FORMULAS = {
+        '': [0, 4, 7],      // Major (기본)
+        'm': [0, 3, 7],     // Minor
+        '7': [0, 4, 7, 10], // Dominant 7
+        'm7': [0, 3, 7, 10], // Minor 7
+        'maj7': [0, 4, 7, 11] // Major 7
+    };
+    
+    // 노트 이름과 인덱스 매핑 (C3 ~ B4 범위 사용)
+    const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const GUITAR_FREQUENCIES = [82.41, 110.00, 146.83, 196.00, 246.94, 329.63];
+
+    // --- 상태 변수 ---
+    let currentInstrument = 'guitar'; // 'guitar' or 'piano'
+    let audioCtx = null;
+    let isPlaying = false;
+    let sequenceTimer = null;
+    let currentChordName = null;
+    let currentCapo = 0;
+    
+    // DOM Elements
+    const elements = {
+        intro: document.getElementById('introScreen'),
+        container: document.getElementById('mainContainer'),
+        subtitle: document.getElementById('modeSubtitle'),
+        displayArea: document.getElementById('chordDisplayArea'),
+        displayName: document.getElementById('currentChordName'),
+        guitarWrapper: document.getElementById('guitarWrapper'),
+        pianoWrapper: document.getElementById('pianoWrapper'),
+        fretboard: document.getElementById('fretboard'),
+        pianoKeys: document.getElementById('pianoKeys'),
+        guitarControls: document.getElementById('guitarControls'),
+        capoDisplay: document.getElementById('capoDisplay'),
+        capoVisual: document.getElementById('capoVisual'),
+        chordGrid: document.getElementById('chordGrid'),
+        playBtn: document.getElementById('playBtn'),
+        stopBtn: document.getElementById('stopBtn'),
+        bpmSlider: document.getElementById('bpmSlider'),
+        bpmDisplay: document.getElementById('bpmDisplay'),
+        chordInput: document.getElementById('chordInput')
+    };
+
+    let stringElements = []; // 기타 줄 DOM
+    let keyElements = [];    // 피아노 건반 DOM
+
+    // --- 초기화 및 모드 선택 ---
+    function selectInstrument(inst) {
+        currentInstrument = inst;
+        elements.intro.style.display = 'none';
+        elements.container.style.display = 'block';
+        
+        if (inst === 'guitar') {
+            elements.subtitle.innerText = "기타 모드 (Guitar Mode)";
+            elements.guitarWrapper.style.display = 'block';
+            elements.pianoWrapper.style.display = 'none';
+            elements.guitarControls.style.display = 'block';
+            initGuitar();
+        } else {
+            elements.subtitle.innerText = "피아노 모드 (Piano Mode)";
+            elements.guitarWrapper.style.display = 'none';
+            elements.pianoWrapper.style.display = 'block';
+            elements.guitarControls.style.display = 'none'; // 피아노에선 카포 숨김
+            initPiano();
+        }
+
+        generateChordButtons();
+        setupCommonEvents();
+    }
+
+    function setupCommonEvents() {
+        elements.bpmSlider.addEventListener('input', (e) => elements.bpmDisplay.innerText = e.target.value);
+        elements.playBtn.addEventListener('click', startSequence);
+        elements.stopBtn.addEventListener('click', stopSequence);
+        elements.displayArea.addEventListener('click', () => {
+            if (currentChordName) playChordSound(currentChordName);
+        });
+    }
+
+    // --- [악기 1] 기타 로직 ---
+    function initGuitar() {
+        elements.fretboard.innerHTML = ''; // 초기화
+        stringElements = [];
+        
+        // 너트 & 카포 재생성
+        const nut = document.createElement('div'); nut.className = 'nut';
+        elements.fretboard.appendChild(nut);
+        elements.fretboard.appendChild(elements.capoVisual);
+
+        // 프렛
+        for (let i = 1; i <= 5; i++) {
+            const fret = document.createElement('div');
+            fret.className = 'fret';
+            fret.style.top = (i * 60) + 'px';
+            elements.fretboard.appendChild(fret);
+        }
+        
+        // 줄
+        for (let i = 0; i < 6; i++) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'string-container';
+            wrapper.addEventListener('click', () => playGuitarString(i));
+            
+            const string = document.createElement('div');
+            string.className = 'string';
+            string.style.width = Math.max(1, 4 - (i * 0.5)) + 'px';
+            
+            const marker = document.createElement('div');
+            marker.className = 'string-marker';
+            marker.id = `marker-${i}`;
+            
+            wrapper.appendChild(marker);
+            wrapper.appendChild(string);
+            elements.fretboard.appendChild(wrapper);
+            stringElements.push(wrapper);
+        }
+    }
+
+    function drawGuitarChord(chordName) {
+        // 초기화
+        document.querySelectorAll('.dot').forEach(el => el.remove());
+        for(let i=0; i<6; i++) {
+            const m = document.getElementById(`marker-${i}`);
+            if(m) m.innerText = '';
+        }
+
+        const positions = GUITAR_CHORDS[chordName];
+        if (!positions) return;
+
+        positions.forEach((fret, stringIndex) => {
+            const marker = document.getElementById(`marker-${stringIndex}`);
+            if (fret === -1) {
+                marker.innerText = 'X'; marker.style.color = '#e74c3c';
+            } else if (fret === 0) {
+                marker.innerText = 'O'; marker.style.color = '#2ecc71';
+            } else {
+                const dot = document.createElement('div');
+                dot.className = 'dot active';
+                dot.innerText = fret;
+                dot.style.left = '50%';
+                dot.style.top = (fret * 60 - 30) + 'px';
+                stringElements[stringIndex].appendChild(dot);
+            }
+        });
+        
+        // 카포 표시
+        if (currentCapo > 0 && currentCapo <= 5) {
+            elements.capoVisual.style.display = 'block';
+            elements.capoVisual.style.top = (currentCapo * 60 - 6) + 'px';
+        } else {
+            elements.capoVisual.style.display = 'none';
+        }
+    }
+
+    // --- [악기 2] 피아노 로직 ---
+    function initPiano() {
+        elements.pianoKeys.innerHTML = '';
+        keyElements = [];
+        
+        // C3 ~ B4 (2옥타브, 24키) 생성
+        const startOctave = 3;
+        const octaves = 2;
+        
+        for (let o = 0; o < octaves; o++) {
+            for (let i = 0; i < 12; i++) {
+                const noteName = NOTE_NAMES[i];
+                const isBlack = noteName.includes('#');
+                const octave = startOctave + o;
+                const fullNote = noteName + octave; // e.g., C3, F#4
+                
+                const keyDiv = document.createElement('div');
+                keyDiv.dataset.note = fullNote;
+                keyDiv.dataset.index = (o * 12) + i; // 전체 인덱스 (0~23)
+                
+                if (isBlack) {
+                    keyDiv.className = 'key black';
+                } else {
+                    keyDiv.className = 'key white';
+                    keyDiv.innerText = noteName; // 흰 건반에만 이름 표시
+                }
+                
+                // 클릭 이벤트
+                keyDiv.addEventListener('mousedown', () => {
+                    playTone(getFrequency(fullNote), 'piano', 0);
+                    keyDiv.classList.add('active');
+                    setTimeout(() => keyDiv.classList.remove('active'), 200);
+                });
+
+                keyElements.push(keyDiv);
+            }
+        }
+        
+        elements.pianoKeys.innerHTML = ''; // 다시 초기화
+        let whiteKeyCount = 0;
+        
+        // 2옥타브 C3 ~ B4
+        const totalNotes = 24; 
+        for(let i=0; i<totalNotes; i++) {
+            const noteIdx = i % 12;
+            const octave = Math.floor(i / 12) + 3;
+            const noteName = NOTE_NAMES[noteIdx];
+            const isBlack = noteName.includes('#');
+            
+            const key = document.createElement('div');
+            key.dataset.note = noteName + octave;
+            
+            if (isBlack) {
+                key.className = 'key black';
+                // 위치 잡기: 직전 흰 건반의 오른쪽 끝
+                // 흰 건반 1개 너비 = 100% / 14 (2옥타브 흰건반 수 = 7 * 2 = 14)
+                const widthPercent = 100 / 14;
+                key.style.left = `calc(${whiteKeyCount * widthPercent}% - 4%)`; 
+                elements.pianoKeys.appendChild(key); // 흑건 추가
+            } else {
+                key.className = 'key white';
+                // key.innerText = noteName;
+                elements.pianoKeys.appendChild(key); // 백건 추가
+                whiteKeyCount++;
+            }
+            
+            keyElements[i] = key; // 인덱스로 접근 가능하게 저장
+        }
+    }
+
+    function drawPianoChord(chordName) {
+        // 모든 건반 초기화
+        keyElements.forEach(k => k.classList.remove('active'));
+
+        // 코드 파싱 (예: Cm -> Root:C, Type:m)
+        const match = chordName.match(/^([A-G][#]?)(.*)$/);
+        if (!match) return;
+        
+        const root = match[1];
+        const type = match[2]; // '', 'm', '7', etc.
+        
+        let rootIndex = NOTE_NAMES.indexOf(root);
+        if (rootIndex === -1) return;
+        
+        // 기본 3옥타브(인덱스 0~11)에서 시작
+        // 공식 적용
+        const formula = PIANO_FORMULAS[type] || PIANO_FORMULAS[''];
+        
+        formula.forEach(interval => {
+            // 노트 인덱스 (0~23 범위로 매핑)
+            let targetIndex = rootIndex + interval;
+            
+            // 시각화 범위 내(0~23)에 있다면 하이라이트
+            if (keyElements[targetIndex]) {
+                keyElements[targetIndex].classList.add('active');
+            } else if (keyElements[targetIndex - 12]) {
+                 // 범위 넘어가면 한 옥타브 아래라도 표시 (UI 짤림 방지)
+                 keyElements[targetIndex - 12].classList.add('active');
+            }
+        });
+    }
+
+    // --- 공통: 코드 버튼 생성 ---
+    function generateChordButtons() {
+        elements.chordGrid.innerHTML = ''; // 초기화
+        const db = currentInstrument === 'guitar' ? GUITAR_CHORDS : GUITAR_CHORDS; // 피아노도 코드 목록은 동일하게 사용
+        
+        Object.keys(db).forEach(chord => {
+            const btn = document.createElement('button');
+            btn.className = 'chord-btn';
+            btn.innerText = chord;
+            btn.dataset.chord = chord;
+            btn.onclick = () => {
+                visualizeChord(chord);
+                playChordSound(chord);
+            };
+            elements.chordGrid.appendChild(btn);
+        });
+    }
+
+    // --- 통합 제어 함수 ---
+    function visualizeChord(chordName) {
+        currentChordName = chordName;
+        elements.displayName.innerText = chordName;
+        
+        // 버튼 활성화
+        document.querySelectorAll('.chord-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.chord === chordName);
+        });
+
+        if (currentInstrument === 'guitar') {
+            drawGuitarChord(chordName);
+        } else {
+            drawPianoChord(chordName);
+        }
+    }
+
+    function playChordSound(chordName) {
+        initAudio();
+        
+        if (currentInstrument === 'guitar') {
+            playGuitarChord(chordName);
+        } else {
+            playPianoChord(chordName);
+        }
+    }
+
+    // --- 오디오 엔진 ---
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    // 단일음 재생 (악기별 음색 차별화)
+    function playTone(freq, type, startTime) {
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        
+        osc.frequency.value = freq;
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        if (type === 'guitar') {
+            // 기타: Triangle 파형
+            osc.type = 'triangle';
+            gainNode.gain.setValueAtTime(0, startTime);
+            gainNode.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + 1.5);
+            
+            // start를 먼저 호출해야 함
+            osc.start(startTime);
+            osc.stop(startTime + 2.0);
+        } else {
+            // 피아노: Triangle 파형 (더 밝은 소리)
+            osc.type = 'triangle'; 
+            gainNode.gain.setValueAtTime(0, startTime);
+            // Attack: 더 빠르고 강하게 (0.01초)
+            gainNode.gain.linearRampToValueAtTime(0.6, startTime + 0.01); 
+            // Decay: 서스테인을 조금 더 길게
+            gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + 1.5);
+            
+            // start를 먼저 호출해야 함
+            osc.start(startTime);
+            osc.stop(startTime + 1.5);
+        }
+    }
+
+    // 기타 재생 로직 (스트럼)
+    function playGuitarChord(chordName) {
+        const positions = GUITAR_CHORDS[chordName];
+        if (!positions) return;
+
+        const now = audioCtx.currentTime;
+        let strIndex = 0;
+        positions.forEach((fret, index) => {
+            if (fret !== -1) {
+                const actualFret = fret + currentCapo;
+                const freq = GUITAR_FREQUENCIES[index] * Math.pow(2, actualFret / 12);
+                // 0.04초 간격으로 스트럼
+                playTone(freq, 'guitar', now + (strIndex * 0.04));
+                strIndex++;
+            }
+        });
+    }
+
+    function playGuitarString(index) {
+        initAudio();
+        // 현재 잡은 코드의 프렛 확인
+        let fret = 0;
+        if (currentChordName && GUITAR_CHORDS[currentChordName]) {
+             fret = GUITAR_CHORDS[currentChordName][index];
+        }
+        if (fret === -1) return;
+        
+        const freq = GUITAR_FREQUENCIES[index] * Math.pow(2, (fret + currentCapo) / 12);
+        playTone(freq, 'guitar', audioCtx.currentTime);
+    }
+
+    // 피아노 재생 로직 (동시 타건)
+    function playPianoChord(chordName) {
+        const match = chordName.match(/^([A-G][#]?)(.*)$/);
+        if (!match) return;
+        const root = match[1];
+        const type = match[2];
+        const rootIdx = NOTE_NAMES.indexOf(root);
+        if (rootIdx === -1) return;
+
+        const formula = PIANO_FORMULAS[type] || PIANO_FORMULAS[''];
+        const now = audioCtx.currentTime;
+
+        // C3(약 130.8Hz)를 기준 0으로 잡음
+        const BASE_FREQ = 130.81; 
+        
+        formula.forEach((interval, i) => {
+            const semitones = rootIdx + interval; 
+            const freq = BASE_FREQ * Math.pow(2, semitones / 12);
+            
+            // 피아노는 동시에(혹은 아주 미세한 차이로) 침
+            playTone(freq, 'piano', now + (i * 0.01)); 
+        });
+    }
+
+    function getFrequency(noteStr) {
+        // e.g., C3, A#4
+        const note = noteStr.slice(0, -1);
+        const octave = parseInt(noteStr.slice(-1));
+        const noteIdx = NOTE_NAMES.indexOf(note);
+        
+        // C3가 0일때
+        const semitoneIndex = (octave - 3) * 12 + noteIdx;
+        return 130.81 * Math.pow(2, semitoneIndex / 12);
+    }
+
+    // --- 기타 Capo 제어 ---
+    window.changeCapo = function(delta) {
+        currentCapo += delta;
+        if (currentCapo < 0) currentCapo = 0;
+        if (currentCapo > 11) currentCapo = 11;
+        
+        elements.capoDisplay.innerText = currentCapo === 0 ? "Key: 0" : `Key: +${currentCapo}`;
+        if (currentChordName) visualizeChord(currentChordName);
+    }
+
+    // --- 시퀀서 (자동 재생) ---
+    function startSequence() {
+        if (isPlaying) return;
+        initAudio();
+        isPlaying = true;
+        elements.playBtn.classList.add('active');
+
+        const rawInput = elements.chordInput.value;
+        const sequence = rawInput.split(',').map(s => s.trim()).filter(s => s !== "");
+        
+        if (sequence.length === 0) {
+            alert('코드를 입력해주세요!');
+            isPlaying = false; return;
+        }
+
+        let index = 0;
+        const bpm = parseInt(elements.bpmSlider.value);
+        const intervalMs = (60 / bpm) * 1000 * 2; 
+
+        function next() {
+            if (!isPlaying) return;
+            if (index >= sequence.length) index = 0;
+            
+            const chord = sequence[index];
+            visualizeChord(chord);
+            playChordSound(chord);
+
+            index++;
+            sequenceTimer = setTimeout(next, intervalMs);
+        }
+        next();
+    }
+
+    function stopSequence() {
+        isPlaying = false;
+        clearTimeout(sequenceTimer);
+        currentChordName = null;
+        elements.displayName.innerText = "Ready";
+        
+        // 시각화 초기화
+        document.querySelectorAll('.chord-btn').forEach(btn => btn.classList.remove('active'));
+        if (currentInstrument === 'guitar') {
+            document.querySelectorAll('.dot').forEach(el => el.remove());
+            for(let i=0; i<6; i++) {
+                const m = document.getElementById(`marker-${i}`);
+                if(m) m.innerText = '';
+            }
+        } else {
+            document.querySelectorAll('.key').forEach(k => k.classList.remove('active'));
+        }
+    }
+</script>
+</body>
+</html>
