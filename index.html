@@ -26,6 +26,7 @@
             min-height: 100vh;
             margin: 0;
             padding: 20px;
+            box-sizing: border-box; /* 패딩 포함 크기 계산 */
         }
 
         h1 { margin-bottom: 10px; color: #2c3e50; font-weight: 800; }
@@ -270,6 +271,15 @@
         #backBtn {
             margin-top: 20px; background: none; border: none; color: #999; text-decoration: underline; cursor: pointer;
         }
+
+        /* Footer (제작자 표시) */
+        .footer {
+            margin-top: 40px;
+            font-size: 0.85rem;
+            color: #9ca3af;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
     </style>
 </head>
 <body>
@@ -358,6 +368,9 @@
 
         <button id="backBtn" onclick="location.reload()">처음으로 돌아가기</button>
     </div>
+
+    <!-- 제작자 표시 -->
+    <div class="footer">Design by HorimT & Gemini</div>
 
 <script>
     // --- 데이터 ---
